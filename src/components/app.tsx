@@ -1,10 +1,12 @@
 import type { SubmitEventHandler } from "react";
 import { useEffect, useState } from "react";
 import { mastodonHelpers } from "../helpers/mastodon";
-import { storeActions } from "../store";
+import { storeActions, useStore } from "../store";
+import { navigate } from "astro:transitions/client";
 
 export function App() {
   const [instanceUrl, setInstanceUrl] = useState("");
+  const store = useStore.getState();
   const onSubmit: SubmitEventHandler<HTMLFormElement> = async (e) => {
     e.preventDefault();
 
@@ -34,7 +36,30 @@ export function App() {
     }
   };
 
-  const onMastodonCode = (code: string) => {};
+  const onMastodonCode = async (code: string) => {
+    if (store.service === "fedi") {
+      const { clientId, clientSecret, instanceUrl } = store.credentials;
+      if (!clientId || !clientSecret || !instanceUrl) {
+        return;
+      }
+      const { access_token } =
+        (await mastodonHelpers.getAccessToken({
+          clientId,
+          clientSecret,
+          instanceUrl,
+          code,
+        })) ?? {};
+      if (!access_token) {
+        return;
+      }
+
+      mastodonHelpers.initClient({ instanceUrl, accessToken: access_token });
+      storeActions.saveFediAccessToken(access_token);
+      navigate("/");
+      console.log("navigated");
+      console.log(await mastodonHelpers.verifyCredentials());
+    }
+  };
 
   useEffect(() => {
     const codeFromURL = new URLSearchParams(window.location.search).get("code");

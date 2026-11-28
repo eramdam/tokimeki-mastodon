@@ -1,4 +1,5 @@
 import { createRestAPIClient, type mastodon } from "masto";
+import { MissingMastoClientError } from "./errors";
 
 const OAUTH_SCOPES = [
   "read:follows",
@@ -9,12 +10,16 @@ const OAUTH_SCOPES = [
   "write:lists",
 ].join(" ");
 
-const mastoClient = createRestAPIClient({
-  url: "https://social.erambert.me",
-  accessToken: "6ORBUNJtFH5PgjF9NOfiTCxz8EFpxBHR21_yhBfoC18",
-});
+type MastoClient = ReturnType<typeof createRestAPIClient>;
+let mastoClient: MastoClient | null = null;
 
 export const mastodonHelpers = {
+  initClient(opts: { instanceUrl: string; accessToken: string }) {
+    mastoClient = createRestAPIClient({
+      url: opts.instanceUrl,
+      accessToken: opts.accessToken,
+    });
+  },
   getAuthURL(opts: { clientId: string; instanceUrl: string }) {
     const authorizationParams = new URLSearchParams({
       client_id: opts.clientId,
@@ -42,6 +47,9 @@ export const mastodonHelpers = {
     });
   },
   async fetchMastoFollowsForAccount(accountId: string) {
+    if (!mastoClient) {
+      throw new MissingMastoClientError();
+    }
     const followedAccounts: mastodon.v1.Account[] = [];
     for await (const followings of mastoClient.v1.accounts
       .$select(accountId)
@@ -54,6 +62,9 @@ export const mastodonHelpers = {
     return followedAccounts;
   },
   async getMastoAccountId() {
+    if (!mastoClient) {
+      throw new MissingMastoClientError();
+    }
     const profile = await mastoClient.v1.profile.fetch();
     return profile.id;
   },
@@ -83,5 +94,11 @@ export const mastodonHelpers = {
     );
     const tokenJSON = await tokenResponse.json();
     return tokenJSON;
+  },
+  verifyCredentials() {
+    if (!mastoClient) {
+      throw new MissingMastoClientError();
+    }
+    return mastoClient.v1.accounts.verifyCredentials();
   },
 };
